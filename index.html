@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Cloud Security · Anomaly Detection</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+</head>
+<body>
+
+  <!-- ── SIDEBAR ───────────────────────────── -->
+  <aside class="sidebar">
+    <div class="brand">
+      <span class="brand-icon">⬡</span>
+      <span class="brand-text">CloudShield<em>AI</em></span>
+    </div>
+    <nav>
+      <a class="nav-link active" data-view="dashboard" href="#">
+        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+        Dashboard
+      </a>
+      <a class="nav-link" data-view="anomalies" href="#">
+        <svg viewBox="0 0 24 24"><path d="M12 2L2 19h20L12 2z"/><line x1="12" y1="9" x2="12" y2="13"/><circle cx="12" cy="17" r="0.5" fill="currentColor" stroke="none"/></svg>
+        Anomalies
+      </a>
+      <a class="nav-link" data-view="logs" href="#">
+        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="3" rx="1"/><rect x="3" y="9" width="14" height="3" rx="1"/><rect x="3" y="15" width="16" height="3" rx="1"/><rect x="3" y="21" width="10" height="3" rx="1"/></svg>
+        Log Explorer
+      </a>
+      <a class="nav-link" data-view="models" href="#">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.93 4.93l2.12 2.12M16.95 16.95l2.12 2.12M19.07 4.93l-2.12 2.12M7.05 16.95l-2.12 2.12"/></svg>
+        ML Models
+      </a>
+    </nav>
+    <div class="sidebar-footer">
+      <div class="status-dot" id="apiStatus"></div>
+      <span id="apiStatusText">Connecting…</span>
+    </div>
+  </aside>
+
+  <!-- ── MAIN ──────────────────────────────── -->
+  <main class="main">
+
+    <!-- Top bar -->
+    <header class="topbar">
+      <h1 class="page-title" id="pageTitle">Overview</h1>
+      <div class="topbar-actions">
+        <button class="btn btn-ghost" id="btnRefresh">↺ Refresh</button>
+        <button class="btn btn-primary" id="btnTrain">⚡ Run ML Detection</button>
+      </div>
+    </header>
+
+    <!-- ╔══════════════════════════════════════╗
+         ║  VIEW: DASHBOARD                     ║
+         ╚══════════════════════════════════════╝ -->
+    <section class="view active" id="view-dashboard">
+
+      <!-- Stat cards -->
+      <div class="stat-grid">
+        <div class="stat-card">
+          <div class="stat-label">Total Logs</div>
+          <div class="stat-value" id="statTotal">—</div>
+          <div class="stat-sub">cloud events monitored</div>
+        </div>
+        <div class="stat-card danger">
+          <div class="stat-label">ML Detected Anomalies</div>
+          <div class="stat-value" id="statMlAnom">—</div>
+          <div class="stat-sub">flagged by AI model</div>
+        </div>
+        <div class="stat-card warn">
+          <div class="stat-label">False Positives</div>
+          <div class="stat-value" id="statFP">—</div>
+          <div class="stat-sub">vs ground truth</div>
+        </div>
+        <div class="stat-card good">
+          <div class="stat-label">F1 Score</div>
+          <div class="stat-value" id="statF1">—</div>
+          <div class="stat-sub">precision / recall balance</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Avg Response Time</div>
+          <div class="stat-value" id="statAvgResp">—</div>
+          <div class="stat-sub">seconds across all calls</div>
+        </div>
+        <div class="stat-card warn">
+          <div class="stat-label">Error Events</div>
+          <div class="stat-value" id="statErrors">—</div>
+          <div class="stat-sub">non-200 status codes</div>
+        </div>
+      </div>
+
+      <!-- Charts row 1 -->
+      <div class="chart-grid">
+        <div class="chart-card wide">
+          <div class="chart-title">Activity Timeline (24h)</div>
+          <canvas id="chartTimeline"></canvas>
+        </div>
+        <div class="chart-card">
+          <div class="chart-title">Events by Region</div>
+          <canvas id="chartRegion"></canvas>
+        </div>
+      </div>
+
+      <!-- Charts row 2 -->
+      <div class="chart-grid">
+        <div class="chart-card">
+          <div class="chart-title">API Call Breakdown</div>
+          <canvas id="chartApi"></canvas>
+        </div>
+        <div class="chart-card">
+          <div class="chart-title">Anomaly Score Distribution</div>
+          <canvas id="chartScore"></canvas>
+        </div>
+        <div class="chart-card">
+          <div class="chart-title">Top Anomalous Users</div>
+          <canvas id="chartUsers"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- ╔══════════════════════════════════════╗
+         ║  VIEW: ANOMALIES                     ║
+         ╚══════════════════════════════════════╝ -->
+    <section class="view" id="view-anomalies">
+      <div class="table-toolbar">
+        <div class="toggle-group">
+          <button class="toggle-btn active" data-mode="ml">ML Detected</button>
+          <button class="toggle-btn" data-mode="gt">Ground Truth</button>
+        </div>
+        <span class="record-count" id="anomalyCount"></span>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table" id="anomalyTable">
+          <thead>
+            <tr>
+              <th>Timestamp</th><th>User</th><th>API</th>
+              <th>Region</th><th>Response (s)</th><th>Bytes</th>
+              <th>Status</th><th>Score</th><th>Risk</th>
+            </tr>
+          </thead>
+          <tbody id="anomalyBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ╔══════════════════════════════════════╗
+         ║  VIEW: LOGS                          ║
+         ╚══════════════════════════════════════╝ -->
+    <section class="view" id="view-logs">
+      <div class="table-toolbar">
+        <input class="search-box" id="logSearch" placeholder="Filter by user, API, region…" />
+        <label class="limit-label">
+          Show
+          <select id="logLimit">
+            <option value="50">50</option>
+            <option value="100" selected>100</option>
+            <option value="200">200</option>
+          </select>
+          rows
+        </label>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table" id="logTable">
+          <thead>
+            <tr>
+              <th>ID</th><th>Timestamp</th><th>User</th><th>API</th>
+              <th>Region</th><th>Resp (s)</th><th>Bytes</th>
+              <th>Status</th><th>ML Flag</th><th>Score</th>
+            </tr>
+          </thead>
+          <tbody id="logBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ╔══════════════════════════════════════╗
+         ║  VIEW: ML MODELS                     ║
+         ╚══════════════════════════════════════╝ -->
+    <section class="view" id="view-models">
+      <div class="model-grid">
+
+        <div class="model-card">
+          <div class="model-badge isolation">Isolation Forest</div>
+          <p class="model-desc">
+            Unsupervised ensemble method that isolates anomalies by randomly partitioning
+            feature space. Points requiring fewer splits to isolate are flagged as anomalous.
+            Well-suited for high-dimensional cloud telemetry data.
+          </p>
+          <div class="model-metrics" id="metricsIF">
+            <div class="metric-row"><span>Precision</span><span id="mPrecision">—</span></div>
+            <div class="metric-row"><span>Recall</span><span id="mRecall">—</span></div>
+            <div class="metric-row"><span>F1 Score</span><span id="mF1">—</span></div>
+            <div class="metric-row"><span>Avg Anomaly Score</span><span id="mScore">—</span></div>
+          </div>
+        </div>
+
+        <div class="model-card">
+          <div class="model-badge dbscan">DBSCAN</div>
+          <p class="model-desc">
+            Density-based spatial clustering that identifies points in low-density regions
+            as anomalies (noise). No need to pre-specify cluster count, robust to
+            irregular cluster shapes in network traffic data.
+          </p>
+          <div class="model-metrics">
+            <div class="metric-row"><span>Approach</span><span>Unsupervised</span></div>
+            <div class="metric-row"><span>eps</span><span>1.5</span></div>
+            <div class="metric-row"><span>min_samples</span><span>10</span></div>
+            <div class="metric-row"><span>Noise = Anomaly</span><span>label == -1</span></div>
+          </div>
+        </div>
+
+        <div class="model-card highlight">
+          <div class="model-badge hybrid">Hybrid Ensemble ✦ Active</div>
+          <p class="model-desc">
+            Combines Isolation Forest <em>and</em> DBSCAN — flags an event as anomalous
+            only when <strong>both</strong> models agree. This intersection strategy
+            minimises false positives as outlined in the framework.
+          </p>
+          <div class="model-metrics">
+            <div class="metric-row"><span>True Positives</span><span id="mTP">—</span></div>
+            <div class="metric-row"><span>False Positives</span><span id="mFP">—</span></div>
+            <div class="metric-row"><span>False Negatives</span><span id="mFN">—</span></div>
+            <div class="metric-row"><span>ML Detected</span><span id="mDetected">—</span></div>
+          </div>
+        </div>
+
+        <div class="model-card info-card">
+          <div class="model-badge pipeline">Training Pipeline</div>
+          <div class="pipeline-steps">
+            <div class="step done">① Load logs from SQLite</div>
+            <div class="step done">② Feature engineering (encode user, API, region + numeric cols)</div>
+            <div class="step done">③ StandardScaler normalisation</div>
+            <div class="step done">④ Isolation Forest (200 trees, contamination=0.03)</div>
+            <div class="step done">⑤ DBSCAN (eps=1.5, min_samples=10)</div>
+            <div class="step done">⑥ Hybrid ensemble — IF ∩ DBSCAN</div>
+            <div class="step done">⑦ Write ml_anomaly + anomaly_score back to DB</div>
+          </div>
+          <button class="btn btn-primary mt" id="btnTrainModel">⚡ Retrain Models</button>
+          <div class="train-status" id="trainStatus"></div>
+        </div>
+
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Training overlay -->
+  <div class="overlay" id="overlay">
+    <div class="overlay-box">
+      <div class="spinner"></div>
+      <p>Running ML Detection Pipeline…</p>
+      <p class="overlay-sub">Training Isolation Forest + DBSCAN on your cloud logs</p>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
